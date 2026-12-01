@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+#
+# Checks every change of the dataset, the schemas and the tools: tools/validate.py (the publication rules), then the
+# JSON Schemas against the data, so that the published schema always describes the published data.
+name: Validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+
+      - name: Tests of the tools
+        run: python3 -m unittest discover -s tools -p "test_*.py"
+
+      - name: Publication rules
+        run: python3 tools/validate.py --manifest
+
+      - name: JSON Schemas
+        run: |
+          pipx run check-jsonschema==0.29.4 --schemafile schema/circuits.schema.json data/circuits.json
+          pipx run check-jsonschema==0.29.4 --schemafile schema/manifest.schema.json data/manifest.json

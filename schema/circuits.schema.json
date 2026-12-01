@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/lapviz/LapViz.Circuits/main/schema/circuits.schema.json",
+  "title": "LapViz circuit dataset",
+  "description": "data/circuits.json of LapViz.Circuits, schema version 1.0.0. An array of circuit layouts. Coordinates are [latitude, longitude] in decimal degrees (WGS 84). Optional fields are omitted when they hold their default value. Consumers must ignore properties they do not know.",
+  "type": "array",
+  "items": { "$ref": "#/$defs/circuit" },
+  "$defs": {
+    "point": {
+      "description": "[latitude, longitude] in decimal degrees, WGS 84.",
+      "type": "array",
+      "prefixItems": [
+        { "type": "number", "minimum": -90, "maximum": 90 },
+        { "type": "number", "minimum": -180, "maximum": 180 }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "segment": {
+      "description": "A timing line: [number, start, end]. Number 1 is the start/finish line; 2..n are the sector lines, in the order they are crossed. On a closed circuit a lap ends at the next crossing of line 1.",
+      "type": "array",
+      "prefixItems": [
+        { "type": "integer", "minimum": 1 },
+        { "$ref": "#/$defs/point" },
+        { "$ref": "#/$defs/point" }
+      ],
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "circuit": {
+      "type": "object",
+      "required": ["id", "name", "code", "box", "segments"],
+      "properties": {
+        "id": {
+          "description": "Stable identifier on lapviz.com (the same id as in the LapViz API). Never reused.",
+          "type": "string",
+          "minLength": 1
+        },
+        "code": {
+          "description": "Stable short identifier, unique (case-insensitive) in the dataset. The usual key for lookups.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*$"
+        },
+        "name": { "description": "Name of the circuit layout, as the circuit writes it.", "type": "string", "minLength": 1 },
+        "location": { "description": "Town or locality of the circuit.", "type": "string" },
+        "country": {
+          "description": "ISO 3166-1 alpha-2 country code. Compare case-insensitively: both 'gb' and 'GB' occur.",
+          "type": "string",
+          "pattern": "^[A-Za-z]{2}$"
+        },
+        "type": {
+          "description": "Closed (default, omitted): a loop, laps end on line 1. Open: a point-to-point stage (hill climb, rally stage) that ends on the last line.",
+          "enum": ["Closed", "Open"],
+          "default": "Closed"
+        },
+        "useDirection": {
+          "description": "Crossings of the timing lines count only in the direction of travel. Which side of a line is 'forward' follows from the order of its two points; see docs/DATA.md.",
+          "type": "boolean",
+          "default": false
+        },
+        "sectorTimeout": { "description": "Seconds after which an unfinished sector is abandoned; 0 = none.", "type": "integer", "minimum": 0, "default": 0 },
+        "zoom": { "description": "Suggested web map zoom level to show the whole circuit.", "type": "integer", "minimum": 0, "maximum": 22 },
+        "weather": { "description": "Deprecated, no longer filled: an old weather forecast code. Use the coordinates instead.", "type": "string", "deprecated": true },
+        "test": { "description": "A test layout, not a real circuit. Most applications should skip it.", "type": "boolean", "default": false },
+        "updated": {
+          "description": "Last change of the circuit on lapviz.com (ISO 8601 with offset).",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+        },
+        "center": { "description": "Centre of the circuit, for maps and distance searches.", "$ref": "#/$defs/point" },
+        "box": {
+          "description": "Bounding box: two opposite corners. A GPS position inside it is on this circuit. Boxes may overlap: take the first match in file order (the order is stable, new circuits are appended).",
+          "type": "array",
+          "items": { "$ref": "#/$defs/point" },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "segments": {
+          "description": "Timing lines, numbered 1..n in order.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/segment" },
+          "minItems": 1
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "datasetVersion": "2026.12.01",
+  "schemaVersion": "1.0.0",
+  "published": "2026-12-01T18:11:59Z",
+  "circuitCount": 260,
+  "size": 90926,
+  "sha256": "d3666d17fd8d53c9a66c0c21e70b64328ae0d083db48e8adea1cb4c720aed530",
+  "url": "https://raw.githubusercontent.com/lapviz/LapViz.Circuits/2026.12.01/data/circuits.json",
+  "latestUrl": "https://raw.githubusercontent.com/lapviz/LapViz.Circuits/main/data/circuits.json",
+  "schema": "https://raw.githubusercontent.com/lapviz/LapViz.Circuits/main/schema/circuits.schema.json",
+  "source": "https://lapviz.com/circuits",
+  "license": "CC-BY-4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+  "attribution": "Circuit data by LapViz.com — CC BY 4.0"
+}

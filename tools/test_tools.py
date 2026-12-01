@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Tests of tools/sync.py and tools/validate.py: python3 -m unittest discover -s tools -p "test_*.py"
+
+Standard library only. No network: lapviz.com is replaced by fakes.
+"""
+
+import copy
+import datetime
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import sync
+import validate
+
+ROOT = Path(__file__).resolve().parent.parent
+PUBLISHED = json.loads((ROOT / "data" / "circuits.json").read_text(encoding="utf-8"))
+
+
+def api_configuration(circuit):
+    """The API shape of a published circuit (what /api/circuit/configurations returns)."""
+    p = lambda point: {"latitude": point[0], "longitude": point[1], "altitude": 0}  # noqa: E731
+    return {"id": circuit["id"], "name": circuit["name"], "location": circuit.get("location"), "code": circuit["code"],
+            "countryCode": circuit.get("country"), "type": 2 if circuit.get("type") == "Open" else 1,
+            "useDirection": False, "zoom": circuit.get("zoom", 17), "test": circuit.get("test", False),
+            "updated": circuit.get("updated"), "center": p(circuit["center"]),
+            "boundingBox": {"start": p(circuit["box"][0]), "end": p(circuit["box"][1])},
+            "segments": [{"number": n, "boundary": {"start": p(a), "end": p(b)}} for n, a, b in circuit["segments"]]}
+
+
+class Validate(unittest.TestCase):
+    def errors(self, circuits):
+        return validate.validate(validate.canonical(circuits))[0]
+
+    def test_published_dataset_is_valid(self):
+        self.assertEqual([], self.errors(PUBLISHED))
+
+    def test_rejects_duplicate_id_and_code(self):
+        circuits = copy.deepcopy(PUBLISHED)
+        circuits.append(dict(circuits[0]))
+        self.assertTrue(any("same id or code" in e for e in self.errors(circuits)))
+        circuits[-1] = dict(circuits[0], id="circuits/other", code=circuits[0]["code"].upper())
+        self.assertTrue(any("same id or code" in e for e in self.errors(circuits)))
+
+    def test_rejects_invalid_coordinates(self):
+        for bad in ([91, 4.6], [50.3, 181], [0, 0], ["50", 4.6], [50.3]):
+            circuits = copy.deepcopy(PUBLISHED)
+            circuits[0]["center"] = bad
+            self.assertTrue(self.errors(circuits), bad)
+
+    def test_rejects_bad_geometry(self):
+        circuits = copy.deepcopy(PUBLISHED)
+        circuits[1]["segments"][0][2] = [circuits[1]["segments"][0][1][0] + 0.01, circuits[1]["segments"][0][1][1]]
+        self.assertTrue(any("m long" in e for e in self.errors(circuits)))
+        circuits = copy.deepcopy(PUBLISHED)
+        circuits[1]["segments"] = []
+        self.assertTrue(any("no timing line" in e for e in self.errors(circuits)))
+        circuits = copy.deepcopy(PUBLISHED)
+        circuits[1]["box"][1] = list(circuits[1]["box"][0])
+        self.assertTrue(any("empty box" in e for e in self.errors(circuits)))
+        circuits = copy.deepcopy(PUBLISHED)
+        circuits[1]["center"] = list(circuits[1]["box"][0])
+        self.assertTrue(any("corner of the box" in e for e in self.errors(circuits)))
+
+    def test_rejects_truncated_dataset_and_bad_json(self):
+        self.assertTrue(any("floor" in e for e in self.errors(PUBLISHED[:10])))
+        self.assertTrue(validate.validate(b"[{")[0])
+        self.assertTrue(validate.validate(b'{"circuits": []}')[0])
+
+    def test_rejects_non_canonical_layout(self):
+        raw = json.dumps(PUBLISHED, indent=1).encode("utf-8")
+        self.assertTrue(any("canonical" in e for e in validate.validate(raw)[0]))
+
+    def test_checks_the_manifest(self):
+        raw = validate.canonical(PUBLISHED)
+        now = datetime.datetime(2026, 12, 1, tzinfo=datetime.timezone.utc)
+        manifest = sync.manifest_for(raw, len(PUBLISHED), "2026.12.01", now)
+        self.assertEqual([], validate.validate(raw, manifest)[0])
+        self.assertTrue(validate.validate(raw, dict(manifest, sha256="0" * 64))[0])
+
+    def test_duplicate_names_only_warn(self):
+        circuits = copy.deepcopy(PUBLISHED)
+        circuits[1]["name"] = circuits[0]["name"]
+        errors, warnings, _ = validate.validate(validate.canonical(circuits))
+        self.assertEqual([], errors)
+        self.assertTrue(any("same name" in w for w in warnings))
+
+
+class Merge(unittest.TestCase):
+    def test_same_data_gives_identical_bytes(self):
+        circuits, added, _ = sync.merge(PUBLISHED, [api_configuration(c) for c in PUBLISHED])
+        self.assertEqual([], added)
+        self.assertEqual(validate.canonical(PUBLISHED), validate.canonical(circuits))
+
+    def test_keeps_order_appends_new_and_keeps_missing(self):
+        configurations = [api_configuration(c) for c in PUBLISHED[1:]]
+        new = api_configuration(dict(PUBLISHED[0], id="circuits/new", code="new-circuit", name="New Circuit"))
+        circuits, added, notes = sync.merge(PUBLISHED, configurations + [new])
+        self.assertEqual([c["code"] for c in PUBLISHED] + ["new-circuit"], [c["code"] for c in circuits])
+        self.assertEqual(PUBLISHED[0], circuits[0])  # Not on lapviz.com any more: kept
+        self.assertTrue(any("not found on lapviz.com, kept" in n for n in notes))
+        self.assertEqual(1, len(added))
+
+    def test_inconsistent_lines_keep_the_published_ones(self):
+        broken = api_configuration(PUBLISHED[0])
+        broken["segments"][0]["boundary"]["end"]["latitude"] += 0.05  # About 5 km long
+        circuits, _, notes = sync.merge(PUBLISHED, [broken])
+        self.assertEqual(PUBLISHED[0]["segments"], circuits[0]["segments"])
+        self.assertTrue(any("published lines kept" in n for n in notes))
+
+    def test_new_circuit_with_inconsistent_lines_is_not_added(self):
+        broken = api_configuration(dict(PUBLISHED[0], id="circuits/new", code="new-circuit"))
+        broken["segments"][0]["boundary"]["end"]["latitude"] += 0.05
+        circuits, _, _ = sync.merge(PUBLISHED, [broken])
+        self.assertNotIn("new-circuit", [c["code"] for c in circuits])
+
+
+class Version(unittest.TestCase):
+    def test_next_version(self):
+        day = datetime.datetime(2026, 12, 1, 5, tzinfo=datetime.timezone.utc)
+        self.assertEqual("2026.12.01", sync.next_version(None, day))
+        self.assertEqual("2026.12.01", sync.next_version("2026.11.30.3", day))
+        self.assertEqual("2026.12.01.2", sync.next_version("2026.12.01", day))
+        self.assertEqual("2026.12.01.3", sync.next_version("2026.12.01.2", day))
+
+
+class Run(unittest.TestCase):
+    """sync.main on a copy of data/: a failure must leave the published files untouched."""
+
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        shutil.copy(ROOT / "data" / "circuits.json", self.folder / "circuits.json")
+        shutil.copy(ROOT / "data" / "manifest.json", self.folder / "manifest.json")
+        self.before = {name: (self.folder / name).read_bytes() for name in ("circuits.json", "manifest.json")}
+        patches = [mock.patch.object(sync, "CIRCUITS", self.folder / "circuits.json"),
+                   mock.patch.object(sync, "MANIFEST", self.folder / "manifest.json"),
+                   mock.patch("sys.argv", ["sync.py"])]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.addCleanup(shutil.rmtree, self.folder)
+
+    def run_with(self, fetch):
+        with mock.patch.object(sync, "fetch", fetch):
+            sync.main()
+
+    def assert_unchanged(self):
+        for name, data in self.before.items():
+            self.assertEqual(data, (self.folder / name).read_bytes(), name)
+
+    def test_api_down_keeps_the_dataset(self):
+        def down():
+            raise OSError("connection refused")
+        with self.assertRaises(SystemExit):
+            self.run_with(down)
+        self.assert_unchanged()
+
+    def test_partial_answer_keeps_the_dataset(self):
+        with self.assertRaises(SystemExit):
+            self.run_with(lambda: ([api_configuration(c) for c in PUBLISHED[:20]], []))
+        self.assert_unchanged()
+
+    def test_invalid_result_keeps_the_dataset(self):
+        configurations = [api_configuration(c) for c in PUBLISHED]
+        duplicate = api_configuration(dict(PUBLISHED[0], id="circuits/dup", code="dup"))
+        duplicate["id"] = PUBLISHED[1]["id"]  # Same id as another circuit
+        with self.assertRaises(SystemExit):
+            self.run_with(lambda: (configurations + [duplicate], []))
+        self.assert_unchanged()
+
+    def test_no_change_writes_nothing(self):
+        self.run_with(lambda: ([api_configuration(c) for c in PUBLISHED], []))
+        self.assert_unchanged()
+
+    def test_change_writes_data_and_matching_manifest(self):
+        new = api_configuration(dict(PUBLISHED[0], id="circuits/new", code="new-circuit", name="New Circuit"))
+        self.run_with(lambda: ([api_configuration(c) for c in PUBLISHED] + [new], []))
+        raw = (self.folder / "circuits.json").read_bytes()
+        manifest = json.loads((self.folder / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual([], validate.validate(raw, manifest)[0])
+        self.assertEqual(len(PUBLISHED) + 1, manifest["circuitCount"])
+        self.assertIn(manifest["datasetVersion"], manifest["url"])
+
+
+if __name__ == "__main__":
+    unittest.main()

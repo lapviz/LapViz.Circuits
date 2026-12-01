@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/lapviz/LapViz.Circuits/main/schema/manifest.schema.json",
+  "title": "LapViz circuit dataset manifest",
+  "description": "data/manifest.json: describes the current data/circuits.json so that an application can tell whether its copy is outdated without downloading the dataset. Consumers must ignore properties they do not know.",
+  "type": "object",
+  "required": ["datasetVersion", "schemaVersion", "published", "circuitCount", "size", "sha256", "url"],
+  "properties": {
+    "datasetVersion": {
+      "description": "Version of the data: YYYY.MM.DD (UTC day of publication), then YYYY.MM.DD.2, .3... for later publications the same day. Also the git tag of that publication.",
+      "type": "string",
+      "pattern": "^\\d{4}\\.\\d{2}\\.\\d{2}(\\.\\d+)?$"
+    },
+    "schemaVersion": {
+      "description": "Semantic version of schema/circuits.schema.json. A new major version means a change that old readers cannot handle.",
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "published": { "description": "Publication instant, UTC.", "type": "string", "format": "date-time" },
+    "circuitCount": { "type": "integer", "minimum": 0 },
+    "size": { "description": "Size of circuits.json in bytes.", "type": "integer", "minimum": 0 },
+    "sha256": { "description": "SHA-256 of the bytes of circuits.json, lowercase hex.", "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "url": { "description": "Immutable download URL of this version of circuits.json.", "type": "string", "format": "uri" },
+    "latestUrl": { "description": "URL that always serves the latest circuits.json.", "type": "string", "format": "uri" },
+    "schema": { "type": "string", "format": "uri" },
+    "source": { "description": "The authoritative source of the data.", "type": "string", "format": "uri" },
+    "license": { "description": "SPDX identifier of the data license.", "type": "string" },
+    "licenseUrl": { "type": "string", "format": "uri" },
+    "attribution": { "description": "Attribution text to show where the data is used.", "type": "string" }
+  }
+}

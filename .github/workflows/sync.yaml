@@ -1,0 +1,63 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+#
+# Every day, reads the circuits of lapviz.com (public API, no key) and publishes them when they changed:
+# commit on main + tag <datasetVersion> + GitHub release with the report. Nothing is committed when nothing changed,
+# and nothing is written when lapviz.com cannot be read or the result fails tools/validate.py: the last valid
+# dataset stays published.
+#
+# No secret: the job only uses the temporary GITHUB_TOKEN of the run. Scheduled runs use the copy of this file on
+# the default branch.
+name: Sync from lapviz.com
+
+on:
+  schedule:
+    - cron: "17 3 * * *" # Every day, 03:17 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync and publish
+    if: github.repository == 'lapviz/LapViz.Circuits' # Not in forks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # Push the data commit, its tag and the release
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          ref: main
+
+      - name: Read lapviz.com and validate
+        id: sync
+        run: python3 tools/sync.py --report "$RUNNER_TEMP/report.md"
+
+      - name: Report
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/report.md" ]; then cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Check the files to publish
+        if: steps.sync.outputs.changed == 'true'
+        run: python3 tools/validate.py --manifest
+
+      - name: Publish
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.sync.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/circuits.json data/manifest.json
+          git commit --quiet -m "Data $VERSION from lapviz.com"
+          git tag "$VERSION"
+          # Commit and tag together, or neither
+          git push --atomic origin HEAD:main "refs/tags/$VERSION"
+          gh release create "$VERSION" --title "Circuits $VERSION" --notes-file "$RUNNER_TEMP/report.md" --latest
