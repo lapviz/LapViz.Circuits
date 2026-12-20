@@ -19,8 +19,10 @@ Rules (unchanged from the sync that ran in LapViz.Telemetry until 2026-12):
   toward the apex;
 - circuits already published keep their order, new ones are added at the end (detection takes the first box
   that matches, so the order is part of the data);
-- circuits no longer listed by lapviz.com are kept and reported: a removal is a reviewed commit, never automatic,
-  because an application may still hold sessions recorded there;
+- circuits deleted on lapviz.com (duplicates, mistakes) are removed, once lapviz.com answers for each of them that it
+  does not know its code (404): one that is only missing from the lists, or that could not be checked, is kept and
+  reported. More than MAX_REMOVALS at once looks like a fault of lapviz.com: nothing is published, until a maintainer
+  has checked the list and runs the sync again with a higher --max-removals;
 - provisional circuits are left out: lapviz.com found them in GPS files and nobody checked them yet.
 """
 
@@ -33,6 +35,7 @@ import string
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -40,9 +43,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from validate import CIRCUITS, MANIFEST, canonical, distance, validate  # noqa: E402
 
 API = "https://lapviz.com/api/circuit"
+LOOKUP = "https://lapviz.com/api/analysis/circuits"  # One circuit by code, hidden and test ones included; 404 when unknown
 REPO = "lapviz/LapViz.Circuits"
 SCHEMA_VERSION = "1.0.0"  # Change only with schema/circuits.schema.json (see docs/INTEGRATION.md, Versions)
 MAX_LINE_METERS = 150
+MAX_REMOVALS = 5  # In one run
 BOX_MARGIN = 0.002
 PAGE_SIZE = 100  # The search endpoint returns at most 100 circuits per page
 USER_AGENT = f"LapViz.Circuits-sync (+https://github.com/{REPO})"
@@ -56,7 +61,7 @@ def get(url, attempts=3):
             with urllib.request.urlopen(request, timeout=60) as response:
                 return json.load(response)
         except Exception as e:  # noqa: BLE001 - network, HTTP and JSON errors alike
-            if attempt == attempts:
+            if attempt == attempts or (isinstance(e, urllib.error.HTTPError) and e.code == 404):  # A 404 is an answer
                 raise
             print(f"  retry {attempt} after {e}: {url}")
             time.sleep(5 * attempt)
@@ -113,6 +118,40 @@ def fetch():
     return list(configurations.values()), failed
 
 
+def exists(code):
+    """Whether lapviz.com knows this circuit: False only on its 404, any other failure is raised."""
+    try:
+        get(f"{LOOKUP}/{code}")
+        return True
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return False
+        raise
+
+
+def find_deleted(current, configurations):
+    """Codes (lower case) of the published circuits that were deleted on lapviz.com."""
+    listed = {c["code"].lower() for c in configurations}
+    missing = [c["code"].lower() for c in current if c["code"].lower() not in listed]
+    if not missing:
+        return set()
+    try:
+        if not exists(configurations[0]["code"]):  # The lookup itself moved or broke: its 404 proves nothing
+            print("The lookup by code does not find a listed circuit: no circuit removed")
+            return set()
+    except Exception as e:  # noqa: BLE001
+        print(f"The lookup by code does not answer ({e}): no circuit removed")
+        return set()
+    deleted = set()
+    for code in missing:
+        try:
+            if not exists(code):
+                deleted.add(code)
+        except Exception as e:  # noqa: BLE001 - not checked: kept
+            print(f"  {code} could not be checked: {e}")
+    return deleted
+
+
 def problems(box, segments):
     lats, lons = [box[0][0], box[1][0]], [box[0][1], box[1][1]]
     found = []
@@ -127,8 +166,8 @@ def problems(box, segments):
     return found
 
 
-def merge(current, configurations):
-    """The new list of circuits, what was added, and the notes for the report."""
+def merge(current, configurations, deleted=frozenset()):
+    """The new list of circuits without the deleted codes, what was added, and the notes for the report."""
     by_code = {c["code"].lower(): c for c in current}
     updated, notes, added = {}, [], []
     for c in sorted(configurations, key=lambda x: x["id"]):
@@ -158,11 +197,11 @@ def merge(current, configurations):
         updated[code] = {k: v for k, v in entry.items() if v not in (None, "")}
 
     for code in by_code:
-        if code not in updated:  # Not on lapviz.com any more, or its region failed: kept as is
+        if code not in updated and code not in deleted:  # Not listed but not deleted, or not read: kept as is
             updated[code] = by_code[code]
-            notes.append(f"`{code}`: not found on lapviz.com, kept")
+            notes.append(f"`{code}`: not listed by lapviz.com, kept")
 
-    order = list(by_code) + sorted(code for code in updated if code not in by_code)
+    order = [code for code in by_code if code in updated] + sorted(code for code in updated if code not in by_code)
     return [updated[code] for code in order], added, notes
 
 
@@ -215,6 +254,8 @@ def main():
     parser = argparse.ArgumentParser(description="Updates the circuit dataset from the public API of lapviz.com.")
     parser.add_argument("--report", type=Path, help="writes what changed to this Markdown file")
     parser.add_argument("--dry-run", action="store_true", help="reads lapviz.com and reports, writes nothing")
+    parser.add_argument("--max-removals", type=int, default=MAX_REMOVALS,
+                        help=f"publishes nothing when more circuits were deleted on lapviz.com (default {MAX_REMOVALS})")
     args = parser.parse_args()
 
     current_raw = CIRCUITS.read_bytes()
@@ -226,12 +267,20 @@ def main():
     if len(configurations) < len(current) // 2:  # The API is down or changed: do not judge the dataset on that
         sys.exit(f"Only {len(configurations)} circuits read from lapviz.com for {len(current)} published: last valid dataset kept")
 
-    circuits, added, notes = merge(current, configurations)
+    deleted = find_deleted(current, configurations)
+    removed = [f"{c['name']} (`{c['code']}`, {c.get('location') or '?'}, {c.get('country') or '?'})"
+               for c in current if c["code"].lower() in deleted]
+    if len(removed) > args.max_removals:
+        print("\n".join(removed))
+        sys.exit(f"{len(removed)} circuits deleted on lapviz.com, more than {args.max_removals}: last valid dataset kept. "
+                 "Check the list above, then run again with a higher --max-removals")
+
+    circuits, added, notes = merge(current, configurations, deleted)
     raw = canonical(circuits)
     errors, warnings, _ = validate(raw)
-    summary = f"{len(circuits)} circuits ({len(circuits) - len(current)} new), API failures: {', '.join(failed) or 'none'}"
+    summary = f"{len(circuits)} circuits ({len(added)} new, {len(removed)} removed), API failures: {', '.join(failed) or 'none'}"
     print(summary)
-    print("\n".join(notes + [f"warning: {w}" for w in warnings]))
+    print("\n".join([f"removed: {name}" for name in removed] + notes + [f"warning: {w}" for w in warnings]))
     if errors:
         print("\n".join(f"error: {e}" for e in errors))
         sys.exit("The new dataset is not valid: last valid dataset kept")
@@ -246,6 +295,8 @@ def main():
                 f"Dataset version **{version}**: {summary}.", ""]
         if added:
             text += ["### New circuits", ""] + [f"- {name}" for name in added] + [""]
+        if removed:
+            text += ["### Removed circuits", "", "Deleted on lapviz.com:", ""] + [f"- {name}" for name in removed] + [""]
         if notes:
             text += ["### Notes", ""] + [f"- {line}" for line in notes] + [""]
         if warnings:

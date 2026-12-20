@@ -111,7 +111,8 @@ Before anything is published, `tools/validate.py` checks that identifiers are un
 not empty, every circuit has timing lines numbered 1..n that are at most 150 m long and lie in the box, the count did
 not drop below a floor, and the manifest matches the file. If lapviz.com cannot be read or the result fails a check,
 nothing is written and the last valid version stays published. A circuit whose new lines on lapviz.com are
-inconsistent keeps its previous lines. Circuits are never removed automatically.
+inconsistent keeps its previous lines. A circuit deleted on lapviz.com is removed, see
+[CONTRIBUTING.md](CONTRIBUTING.md#removing-a-circuit).
 
 The sync and the checks are plain Python 3 with the standard library; run them yourself with
 `python3 tools/sync.py --dry-run`.

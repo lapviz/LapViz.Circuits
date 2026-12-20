@@ -10,6 +10,7 @@ import json
 import shutil
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -100,9 +101,15 @@ class Merge(unittest.TestCase):
         new = api_configuration(dict(PUBLISHED[0], id="circuits/new", code="new-circuit", name="New Circuit"))
         circuits, added, notes = sync.merge(PUBLISHED, configurations + [new])
         self.assertEqual([c["code"] for c in PUBLISHED] + ["new-circuit"], [c["code"] for c in circuits])
-        self.assertEqual(PUBLISHED[0], circuits[0])  # Not on lapviz.com any more: kept
-        self.assertTrue(any("not found on lapviz.com, kept" in n for n in notes))
+        self.assertEqual(PUBLISHED[0], circuits[0])  # Not listed, but not known as deleted: kept
+        self.assertTrue(any("not listed by lapviz.com, kept" in n for n in notes))
         self.assertEqual(1, len(added))
+
+    def test_deleted_circuit_is_removed(self):
+        configurations = [api_configuration(c) for c in PUBLISHED[2:]]
+        circuits, _, notes = sync.merge(PUBLISHED, configurations, {PUBLISHED[0]["code"].lower()})
+        self.assertEqual([c["code"] for c in PUBLISHED[1:]], [c["code"] for c in circuits])
+        self.assertFalse(any(f"`{PUBLISHED[0]['code'].lower()}`" in n for n in notes))
 
     def test_inconsistent_lines_keep_the_published_ones(self):
         broken = api_configuration(PUBLISHED[0])
@@ -116,6 +123,33 @@ class Merge(unittest.TestCase):
         broken["segments"][0]["boundary"]["end"]["latitude"] += 0.05
         circuits, _, _ = sync.merge(PUBLISHED, [broken])
         self.assertNotIn("new-circuit", [c["code"] for c in circuits])
+
+
+class FindDeleted(unittest.TestCase):
+    """The lookup by code of lapviz.com is replaced by a status per code (200 when not given)."""
+
+    def find(self, statuses, listed):
+        def lookup(url, attempts=3):
+            status = statuses.get(url.rsplit("/", 1)[1].lower(), 200)
+            if status != 200:
+                raise urllib.error.HTTPError(url, status, "", None, None)
+            return {}
+        with mock.patch.object(sync, "get", lookup):
+            return sync.find_deleted(PUBLISHED, [api_configuration(c) for c in listed])
+
+    def setUp(self):
+        self.codes = [c["code"].lower() for c in PUBLISHED]
+
+    def test_only_unknown_codes_are_deleted(self):
+        # 0: deleted; 1: hidden, still known; 2: lapviz.com fails on it
+        self.assertEqual({self.codes[0]}, self.find({self.codes[0]: 404, self.codes[2]: 500}, PUBLISHED[3:]))
+
+    def test_a_listed_circuit_is_never_looked_up(self):
+        self.assertEqual(set(), self.find({code: 404 for code in self.codes}, PUBLISHED))
+
+    def test_broken_lookup_deletes_nothing(self):
+        self.assertEqual(set(), self.find({code: 404 for code in self.codes}, PUBLISHED[3:]))
+        self.assertEqual(set(), self.find({code: 503 for code in self.codes}, PUBLISHED[3:]))
 
 
 class Version(unittest.TestCase):
@@ -143,8 +177,9 @@ class Run(unittest.TestCase):
             self.addCleanup(patch.stop)
         self.addCleanup(shutil.rmtree, self.folder)
 
-    def run_with(self, fetch):
-        with mock.patch.object(sync, "fetch", fetch):
+    def run_with(self, fetch, deleted=()):
+        known = lambda code: code.lower() not in deleted  # noqa: E731
+        with mock.patch.object(sync, "fetch", fetch), mock.patch.object(sync, "exists", known):
             sync.main()
 
     def assert_unchanged(self):
@@ -183,6 +218,30 @@ class Run(unittest.TestCase):
         self.assertEqual([], validate.validate(raw, manifest)[0])
         self.assertEqual(len(PUBLISHED) + 1, manifest["circuitCount"])
         self.assertIn(manifest["datasetVersion"], manifest["url"])
+
+    def run_without(self, count):
+        """lapviz.com after the deletion of the first circuits."""
+        self.run_with(lambda: ([api_configuration(c) for c in PUBLISHED[count:]], []),
+                      {c["code"].lower() for c in PUBLISHED[:count]})
+
+    def test_deleted_circuits_are_removed_and_reported(self):
+        report = self.folder / "report.md"
+        with mock.patch("sys.argv", ["sync.py", "--report", str(report)]):
+            self.run_without(2)
+        raw = (self.folder / "circuits.json").read_bytes()
+        self.assertEqual(validate.canonical(PUBLISHED[2:]), raw)
+        manifest = json.loads((self.folder / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual([], validate.validate(raw, manifest)[0])
+        self.assertIn("### Removed circuits", report.read_text(encoding="utf-8"))
+        self.assertIn(f"`{PUBLISHED[0]['code']}`", report.read_text(encoding="utf-8"))
+
+    def test_too_many_deleted_circuits_keep_the_dataset(self):
+        with self.assertRaises(SystemExit):
+            self.run_without(sync.MAX_REMOVALS + 1)
+        self.assert_unchanged()
+        with mock.patch("sys.argv", ["sync.py", "--max-removals", str(sync.MAX_REMOVALS + 1)]):
+            self.run_without(sync.MAX_REMOVALS + 1)
+        self.assertEqual(len(PUBLISHED) - sync.MAX_REMOVALS - 1, len(json.loads((self.folder / "circuits.json").read_bytes())))
 
 
 if __name__ == "__main__":
