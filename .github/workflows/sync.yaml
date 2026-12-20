@@ -13,6 +13,11 @@ on:
   schedule:
     - cron: "17 3 * * *" # Every day, 03:17 UTC
   workflow_dispatch:
+    inputs:
+      max_removals:
+        description: "Most circuits deleted on lapviz.com that this run may remove (check the list first)"
+        type: number
+        default: 5
 
 permissions: {}
 
@@ -36,7 +41,9 @@ jobs:
 
       - name: Read lapviz.com and validate
         id: sync
-        run: python3 tools/sync.py --report "$RUNNER_TEMP/report.md"
+        env:
+          MAX_REMOVALS: ${{ inputs.max_removals || 5 }} # Empty on scheduled runs
+        run: python3 tools/sync.py --report "$RUNNER_TEMP/report.md" --max-removals "$MAX_REMOVALS"
 
       - name: Report
         if: always()

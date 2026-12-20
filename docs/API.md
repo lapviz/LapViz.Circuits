@@ -97,8 +97,7 @@ Differences to know when switching between the two:
 - **Provisional circuits** are in the API, not in the dataset.
 - **Rejected geometry.** When lapviz.com holds a timing line that fails validation (longer than 150 m, or outside the
   box), the dataset keeps the last valid lines. The API returns what lapviz.com holds.
-- **Removed circuits** stay in the dataset until a maintainer removes them (see the README). The API stops returning
-  them at once.
+- **Removed circuits** leave the dataset at the next daily sync. The API stops returning them at once.
 
 ## What the API does not offer yet
 

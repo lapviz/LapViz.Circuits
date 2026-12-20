@@ -33,9 +33,10 @@ never copy it from another application, database or map whose licence forbids it
 
 ## Removing a circuit
 
-The sync never removes a circuit by itself, even one that has disappeared from lapviz.com (merged duplicate, closed
-circuit), because applications may still hold sessions recorded there. A maintainer removes it with a reviewed commit.
-Identifiers are never reused.
+Delete it on lapviz.com (duplicate, mistake): the next sync removes it here and lists it in the release notes. A circuit
+that is only hidden on lapviz.com, such as a closed one, stays in the dataset. Nothing is published when more than 5
+circuits disappear at once: a maintainer checks the list in the log, then runs the sync workflow by hand with a higher
+`max_removals`. Identifiers are never reused.
 
 ## Licences of contributions
 
