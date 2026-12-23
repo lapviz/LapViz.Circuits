@@ -12,6 +12,7 @@ Errors (block the publication):
 - a coordinate outside [-90, 90] / [-180, 180], or at (0, 0);
 - an empty bounding box, a centre on a corner of the box, no timing line, segment numbers that are not 1..n;
 - a timing line longer than 150 m or with an end outside the bounding box (2e-3 degrees of margin);
+- a corner that is not [number, name, [lat, lon]], a number outside 1..99 or used twice, a corner outside the box (same margin);
 - fewer circuits than the floor below (an API failure would otherwise publish a truncated dataset);
 - the file not written in the canonical layout (one circuit per line), so that diffs and checksums stay stable;
 - with --manifest: count, size or SHA-256 different from the file.
@@ -42,7 +43,8 @@ UPDATED = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:
 # 209 Brands Hatch (Indy) carries the start line of 208 (Blyton Park).
 KNOWN_BAD_GEOMETRY = {"209"}
 FIELDS = {"id", "name", "location", "code", "country", "type", "useDirection", "sectorTimeout", "zoom", "weather",
-          "test", "updated", "center", "box", "segments"}
+          "test", "updated", "center", "box", "segments", "corners"}
+MAX_CORNER_NUMBER = 99
 
 
 def distance(a, b):
@@ -65,6 +67,26 @@ def is_number(value):
 def is_point(value):
     return (isinstance(value, list) and len(value) == 2 and all(is_number(v) for v in value)
             and -90 <= value[0] <= 90 and -180 <= value[1] <= 180 and value != [0, 0])
+
+
+def corner_errors(corners, box):
+    """What is wrong with the corners of a circuit, given its valid box."""
+    if not isinstance(corners, list) or not corners:
+        return ["corners is not a list with at least one corner (omit it when there is none)"]
+    lats, lons = sorted([box[0][0], box[1][0]]), sorted([box[0][1], box[1][1]])
+    errors, numbers = [], set()
+    for i, corner in enumerate(corners):
+        if not (isinstance(corner, list) and len(corner) == 3 and isinstance(corner[0], int) and not isinstance(corner[0], bool)
+                and 1 <= corner[0] <= MAX_CORNER_NUMBER and isinstance(corner[1], str) and corner[1].strip() and is_point(corner[2])):
+            errors.append(f"corner {i} is not [number 1..{MAX_CORNER_NUMBER}, name, [lat, lon]]")
+            continue
+        number, _, (lat, lon) = corner
+        if number in numbers:
+            errors.append(f"two corners have the number {number}")
+        numbers.add(number)
+        if not (lats[0] - BOX_MARGIN <= lat <= lats[1] + BOX_MARGIN and lons[0] - BOX_MARGIN <= lon <= lons[1] + BOX_MARGIN):
+            errors.append(f"corner {number} is outside the box")
+    return errors
 
 
 def check_circuit(c, where, errors):
@@ -103,6 +125,9 @@ def check_circuit(c, where, errors):
         errors.append(f"{where}: empty box")
     elif c.get("center") in box:  # A centre copied from a corner: maps and distance searches would be off
         errors.append(f"{where}: center is a corner of the box")
+
+    if "corners" in c:
+        errors += [f"{where}: {error}" for error in corner_errors(c["corners"], box)]
 
     segments = c.get("segments")
     if not isinstance(segments, list) or not segments:

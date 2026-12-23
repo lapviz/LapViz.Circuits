@@ -38,6 +38,7 @@
 | `center` | | `[lat, lon]` of the centre, for maps and distance searches. |
 | `box` | yes | Bounding box, two opposite corners `[[lat, lon], [lat, lon]]` (in any order). A position inside it is on this circuit. |
 | `segments` | yes | Timing lines `[number, [lat, lon], [lat, lon]]`, numbered `1..n`. |
+| `corners` | | Corners `[number, name, [lat, lon]]` in the order driven (see below). Omitted when none is known, which is the case of most circuits. Since schema 1.1.0. |
 | `weather` | | Deprecated and no longer filled. Use `center` with a weather service of your choice. |
 
 ## Timing lines
@@ -63,6 +64,20 @@ The sign does not change if you scale longitudes by `cos(latitude)`. This is the
 [LapViz.Telemetry](https://github.com/lapviz/LapViz.Telemetry) library (`CrossingFilter.TowardApex`). It rejects
 crossings in the wrong direction: a driver going back through the pit lane, a spin. When `useDirection` is false,
 count crossings in both directions.
+
+## Corners
+
+```json
+"corners":[[17,"T17",[29.2795498,-95.4250861]],[16,"T16",[29.2803398,-95.425026]],[15,"Gut Check",[29.2804492,-95.4237988]], …]
+```
+
+- The position is the **apex** of the corner, approximate: a few metres off is normal. Use it to name the corner a vehicle
+  is in, not to time it.
+- The array is in the **order driven**. The number is the one of the **venue's map**, so a layout driven the other way
+  has the same corners with numbers going down, and a short layout can skip some. Do not use the number as an index.
+- Numbers are unique within a circuit, from 1 to 99. The name is `T` and the number when the corner has no other name.
+- A circuit without `corners` has corners that nobody has placed yet. Anyone can propose them, see
+  [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Relation to the LapViz API
 

@@ -14,6 +14,8 @@ Instead:
   [lapviz.com/circuits](https://lapviz.com/circuits) and propose the correction from the circuit editor
   (`https://lapviz.com/circuitsubmit?circuit=<code>`), or describe it
   in an [issue](https://github.com/lapviz/LapViz.Circuits/issues/new) with the circuit `code` and what is wrong.
+- **Add or correct the corners** (position, number, name): on the page of the circuit, choose "Propose the corners"
+  (`https://lapviz.com/circuitsubmit?circuit=<code>&tab=corners`), no account needed. Use the numbers of the venue's map.
 - **Report a problem with the data** in general (wrong place, duplicate, closed circuit): open an issue.
 
 Once accepted on lapviz.com, the change appears here with the next sync (every day, 03:17 UTC), in a new dataset

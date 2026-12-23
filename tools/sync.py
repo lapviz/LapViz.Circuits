@@ -15,6 +15,8 @@ Rules (unchanged from the sync that ran in LapViz.Telemetry until 2026-12):
 - the timing lines of lapviz.com, unless they are inconsistent (a line longer than 150 m or outside the box):
   then the lines already published are kept, and the circuit is reported; a new circuit with such lines or an
   empty box is not added;
+- the corners of lapviz.com, in the order driven; a circuit with a corner that does not pass the checks (outside the box,
+  number used twice) keeps the corners already published, and is reported: corners never block a publication;
 - "useDirection" stays true: lapviz.com stores false everywhere, and the published lines were always drawn
   toward the apex;
 - circuits already published keep their order, new ones are added at the end (detection takes the first box
@@ -40,12 +42,12 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from validate import CIRCUITS, MANIFEST, canonical, distance, validate  # noqa: E402
+from validate import CIRCUITS, MANIFEST, canonical, corner_errors, distance, validate  # noqa: E402
 
 API = "https://lapviz.com/api/circuit"
 LOOKUP = "https://lapviz.com/api/analysis/circuits"  # One circuit by code, hidden and test ones included; 404 when unknown
 REPO = "lapviz/LapViz.Circuits"
-SCHEMA_VERSION = "1.0.0"  # Change only with schema/circuits.schema.json (see docs/INTEGRATION.md, Versions)
+SCHEMA_VERSION = "1.1.0"  # Change only with schema/circuits.schema.json (see docs/INTEGRATION.md, Versions)
 MAX_LINE_METERS = 150
 MAX_REMOVALS = 5  # In one run
 BOX_MARGIN = 0.002
@@ -166,6 +168,16 @@ def problems(box, segments):
     return found
 
 
+def corners_of(configuration, box, old):
+    """The corners to publish, [number, name, [lat, lon]] in the order driven, and what is wrong with those of lapviz.com."""
+    published = (old or {}).get("corners")
+    if "corners" not in configuration:  # An API that does not know them: nothing says that they were removed
+        return published, []
+    corners = [[c["number"], (c.get("name") or f"T{c['number']}").strip(), point(c)] for c in configuration["corners"] or []]
+    issues = corner_errors(corners, box) if corners else []
+    return (published if issues else corners), issues
+
+
 def merge(current, configurations, deleted=frozenset()):
     """The new list of circuits without the deleted codes, what was added, and the notes for the report."""
     by_code = {c["code"].lower(): c for c in current}
@@ -188,10 +200,17 @@ def merge(current, configurations, deleted=frozenset()):
         elif not old:
             added.append(f"{c['name']} (`{code}`, {c.get('location') or '?'}, {c.get('countryCode') or '?'})")
 
+        corners, corner_issues = corners_of(c, box, old)
+        if corner_issues:
+            notes.append(f"`{code}`: lapviz.com {', '.join(corner_issues)}, "
+                         + ("published corners kept" if corners else "corners not published"))
+        elif old and (old.get("corners") or []) != (corners or []):
+            notes.append(f"`{code}`: corners updated")
+
         entry = {"id": c["id"], "name": c["name"], "location": c.get("location"), "code": c["code"],
                  "country": c.get("countryCode"), "useDirection": True, "zoom": c["zoom"],
                  "weather": c.get("weatherForecastCode"), "test": c.get("test") or None, "updated": c.get("updated"),
-                 "center": point(c["center"]), "box": box, "segments": segments}
+                 "center": point(c["center"]), "box": box, "segments": segments, "corners": corners or None}
         if c.get("type", 1) != 1:
             entry["type"] = "Open"
         updated[code] = {k: v for k, v in entry.items() if v not in (None, "")}
