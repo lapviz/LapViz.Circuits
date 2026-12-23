@@ -24,12 +24,21 @@ PUBLISHED = json.loads((ROOT / "data" / "circuits.json").read_text(encoding="utf
 def api_configuration(circuit):
     """The API shape of a published circuit (what /api/circuit/configurations returns)."""
     p = lambda point: {"latitude": point[0], "longitude": point[1], "altitude": 0}  # noqa: E731
-    return {"id": circuit["id"], "name": circuit["name"], "location": circuit.get("location"), "code": circuit["code"],
+    corners = [{"number": n, "name": name, "description": None, "latitude": a[0], "longitude": a[1]}
+               for n, name, a in circuit.get("corners", [])]
+    return {"corners": corners, "id": circuit["id"], "name": circuit["name"], "location": circuit.get("location"), "code": circuit["code"],
             "countryCode": circuit.get("country"), "type": 2 if circuit.get("type") == "Open" else 1,
             "useDirection": False, "zoom": circuit.get("zoom", 17), "test": circuit.get("test", False),
             "updated": circuit.get("updated"), "center": p(circuit["center"]),
             "boundingBox": {"start": p(circuit["box"][0]), "end": p(circuit["box"][1])},
             "segments": [{"number": n, "boundary": {"start": p(a), "end": p(b)}} for n, a, b in circuit["segments"]]}
+
+
+def with_corners(circuit, *numbers):
+    """The circuit with corners in the middle of its box."""
+    (lat1, lon1), (lat2, lon2) = circuit["box"]
+    middle = [round((lat1 + lat2) / 2, 6), round((lon1 + lon2) / 2, 6)]
+    return dict(circuit, corners=[[n, f"T{n}", middle] for n in numbers])
 
 
 class Validate(unittest.TestCase):
@@ -65,6 +74,14 @@ class Validate(unittest.TestCase):
         circuits = copy.deepcopy(PUBLISHED)
         circuits[1]["center"] = list(circuits[1]["box"][0])
         self.assertTrue(any("corner of the box" in e for e in self.errors(circuits)))
+
+    def test_checks_the_corners(self):
+        good = with_corners(PUBLISHED[1], 3, 2, 1)  # A layout driven backwards: any order, each number once
+        self.assertEqual([], self.errors([PUBLISHED[0], good] + PUBLISHED[2:]))
+        first = good["corners"][0]
+        for bad in ([], [first, first], [[0, "T0", first[2]]], [[1, " ", first[2]]], [[1, "T1", [first[2][0] + 1, first[2][1]]]],
+                    [[1, "T1"]], "T1"):
+            self.assertTrue(self.errors([PUBLISHED[0], dict(good, corners=bad)] + PUBLISHED[2:]), bad)
 
     def test_rejects_truncated_dataset_and_bad_json(self):
         self.assertTrue(any("floor" in e for e in self.errors(PUBLISHED[:10])))
@@ -123,6 +140,39 @@ class Merge(unittest.TestCase):
         broken["segments"][0]["boundary"]["end"]["latitude"] += 0.05
         circuits, _, _ = sync.merge(PUBLISHED, [broken])
         self.assertNotIn("new-circuit", [c["code"] for c in circuits])
+
+
+class Corners(unittest.TestCase):
+    def merge(self, published, configuration):
+        circuits, _, notes = sync.merge([published], [configuration])
+        return circuits[0].get("corners"), notes
+
+    def setUp(self):
+        self.plain = {k: v for k, v in PUBLISHED[0].items() if k != "corners"}
+        self.cornered = with_corners(self.plain, 3, 2, 1)
+
+    def test_corners_are_published_in_the_order_driven(self):
+        corners, notes = self.merge(self.plain, api_configuration(self.cornered))
+        self.assertEqual(self.cornered["corners"], corners)
+        self.assertTrue(any("corners updated" in n for n in notes))
+
+    def test_removed_corners_are_removed(self):
+        self.assertIsNone(self.merge(self.cornered, api_configuration(self.plain))[0])
+
+    def test_an_api_without_corners_keeps_the_published_ones(self):
+        configuration = api_configuration(self.plain)
+        del configuration["corners"]
+        self.assertEqual((self.cornered["corners"], []), self.merge(self.cornered, configuration))
+
+    def test_wrong_corners_never_block_the_publication(self):
+        configuration = api_configuration(self.cornered)
+        configuration["corners"][0]["latitude"] += 1
+        corners, notes = self.merge(self.cornered, configuration)
+        self.assertEqual(self.cornered["corners"], corners)
+        self.assertTrue(any("published corners kept" in n for n in notes))
+        corners, notes = self.merge(self.plain, configuration)
+        self.assertIsNone(corners)
+        self.assertTrue(any("corners not published" in n for n in notes))
 
 
 class FindDeleted(unittest.TestCase):

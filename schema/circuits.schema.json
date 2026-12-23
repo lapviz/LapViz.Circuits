@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/lapviz/LapViz.Circuits/main/schema/circuits.schema.json",
   "title": "LapViz circuit dataset",
-  "description": "data/circuits.json of LapViz.Circuits, schema version 1.0.0. An array of circuit layouts. Coordinates are [latitude, longitude] in decimal degrees (WGS 84). Optional fields are omitted when they hold their default value. Consumers must ignore properties they do not know.",
+  "description": "data/circuits.json of LapViz.Circuits, schema version 1.1.0. An array of circuit layouts. Coordinates are [latitude, longitude] in decimal degrees (WGS 84). Optional fields are omitted when they hold their default value. Consumers must ignore properties they do not know.",
   "type": "array",
   "items": { "$ref": "#/$defs/circuit" },
   "$defs": {
@@ -22,6 +22,17 @@
       "prefixItems": [
         { "type": "integer", "minimum": 1 },
         { "$ref": "#/$defs/point" },
+        { "$ref": "#/$defs/point" }
+      ],
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "corner": {
+      "description": "A corner: [number, name, apex]. The name is 'T' and the number when the corner has no name of its own.",
+      "type": "array",
+      "prefixItems": [
+        { "type": "integer", "minimum": 1, "maximum": 99 },
+        { "type": "string", "minLength": 1 },
         { "$ref": "#/$defs/point" }
       ],
       "minItems": 3,
@@ -79,6 +90,12 @@
           "description": "Timing lines, numbered 1..n in order.",
           "type": "array",
           "items": { "$ref": "#/$defs/segment" },
+          "minItems": 1
+        },
+        "corners": {
+          "description": "Corners in the order driven, omitted when none is known (since schema 1.1.0). The numbers are those of the venue's map: they can run backwards (17, 16, 15...) or skip some. Unique within a circuit.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/corner" },
           "minItems": 1
         }
       }

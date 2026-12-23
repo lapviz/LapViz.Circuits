@@ -32,7 +32,7 @@ Three version numbers evolve independently:
 | Version | Where | Changes when |
 |---|---|---|
 | **Dataset version**, e.g. `2026.12.01` | `datasetVersion` in the manifest, and a git tag | the data changes (at most a few times a day). `YYYY.MM.DD` of the publication day in UTC, then `YYYY.MM.DD.2`, `.3`… |
-| **Schema version**, e.g. `1.0.0` | `schemaVersion` in the manifest | the format changes. Minor: new optional fields, which old readers ignore. Major: a change old readers cannot handle. |
+| **Schema version**, e.g. `1.1.0` | `schemaVersion` in the manifest | the format changes. Minor: new optional fields, which old readers ignore. Major: a change old readers cannot handle. |
 | **Library version** | the NuGet package of [LapViz.Telemetry](https://github.com/lapviz/LapViz.Telemetry) or any other reader | its own release cycle. A dataset update never requires a library release. |
 
 Accept any dataset whose `schemaVersion` has the major version your code was written for; refuse a new major version

@@ -11,7 +11,7 @@ circuit database, instead of drawing every start line again.
 - **One JSON file**, documented by a JSON Schema. No runtime, SDK or account needed: download it and read it in any
   language.
 - **Ready for lap timing**: for every layout, a bounding box to detect the circuit from a GPS position, the
-  start/finish line and sector lines, and the direction of travel.
+  start/finish line and sector lines, and the direction of travel. Some also have their corners, numbered and named.
 - **Updated every day** from [lapviz.com](https://lapviz.com/circuits), where circuits are proposed, reviewed and
   corrected.
 - **Versioned**, with a small manifest (version, count, SHA-256) so that applications can refresh their copy safely
@@ -53,6 +53,8 @@ permanent URL: `https://raw.githubusercontent.com/lapviz/LapViz.Circuits/<versio
 - `id` and `code`: stable identifiers, the same as on lapviz.com and in its API.
 - `box`: if a GPS position is inside, the vehicle is on this circuit.
 - `segments`: timing lines `[number, [lat, lon], [lat, lon]]`. Line 1 is start/finish, the others are sector lines.
+- `corners`, on the circuits where they are known: `[number, name, [lat, lon]]`, in the order driven, with the numbers of
+  the venue's map.
 - Coordinates are `[latitude, longitude]`, WGS 84.
 
 Every field, the timing-line conventions and the direction rule: **[docs/DATA.md](docs/DATA.md)**.
@@ -95,7 +97,7 @@ dataset depends on no library.
 | | Example | Changes when |
 |---|---|---|
 | Dataset version | `2026.12.01` | the data changes (publication date, UTC; `.2`, `.3`… for later publications that day) |
-| Schema version | `1.0.0` | the format changes (major = incompatible) |
+| Schema version | `1.1.0` | the format changes (major = incompatible) |
 | Library versions | LapViz.Telemetry `2.x` | on their own cycle: a new circuit never needs a library release |
 
 Releases are only published when the data changed.

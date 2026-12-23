@@ -44,6 +44,7 @@ curl 'https://lapviz.com/api/circuit/configurations?lastUpdateDateTime=2000-01-0
   "segments": [{"number": 1, "boundary": {"start": {"latitude": 50.301146, "longitude": 4.651559, "altitude": 0},
                                          "end": {"latitude": 50.301537, "longitude": 4.65134, "altitude": 0},
                                          "center": {…}, "lengthMeters": 46.17}}, …],
+  "corners": [],
   "weatherForecastCode": null
 }]
 ```
@@ -87,6 +88,7 @@ of this dataset.
 | `center` `[lat, lon]` | `center` `{latitude, longitude}` |
 | `box` `[[lat, lon], [lat, lon]]` | `boundingBox.start`, `boundingBox.end` |
 | `segments[i]` `[number, [lat, lon], [lat, lon]]` | `segments[i].number`, `.boundary.start`, `.boundary.end` |
+| `corners[i]` `[number, name, [lat, lon]]` | `corners[i].number`, `.name`, `.latitude`, `.longitude`; the API also returns `.description`, a guide of the corner that is not part of this dataset |
 | `weather` | `weatherForecastCode` (deprecated, null) |
 
 Differences to know when switching between the two:
