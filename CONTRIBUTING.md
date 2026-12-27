@@ -21,6 +21,9 @@ Instead:
 Once accepted on lapviz.com, the change appears here with the next sync (every day, 03:17 UTC), in a new dataset
 version.
 
+The same steps, explained for drivers in English, French, Dutch, German, Italian and Spanish:
+<https://lapviz.com/circuits/contribute>.
+
 Proposals are subject to the [circuit proposal terms](https://lapviz.com/terms_en#circuit-proposals) of lapviz.com.
 In short: draw the circuit yourself, from your own knowledge or GPS laps, or from sources whose terms allow it, and
 never copy it from another application, database or map whose licence forbids it.

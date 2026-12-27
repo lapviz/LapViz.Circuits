@@ -122,8 +122,10 @@ The sync and the checks are plain Python 3 with the standard library; run them y
 ## Contributing
 
 Circuits are proposed and corrected on lapviz.com, which keeps one reviewed source for everybody: draw a new circuit
-at <https://lapviz.com/circuitsubmit> (no account needed). See [CONTRIBUTING.md](CONTRIBUTING.md) for corrections,
-issues and changes to the tools and documentation.
+at <https://lapviz.com/circuitsubmit> (no account needed). Everything a driver can do around a circuit there (add it,
+correct it, name its corners, make its 3D scene) is explained on one page, in six languages:
+<https://lapviz.com/circuits/contribute>. The 3D scenes stay on lapviz.com: they are not part of this dataset. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for corrections, issues and changes to the tools and documentation.
 
 ## Licence
 
