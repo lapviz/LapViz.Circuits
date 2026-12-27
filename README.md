@@ -14,6 +14,8 @@ circuit database, instead of drawing every start line again.
   start/finish line and sector lines, and the direction of travel. Some also have their corners, numbered and named.
 - **Updated every day** from [lapviz.com](https://lapviz.com/circuits), where circuits are proposed, reviewed and
   corrected.
+- **Track outlines**: for about six circuits in ten, the shape of the track as a closed line, to draw a track map. Built
+  from OpenStreetMap, in a separate file under its own licence (ODbL).
 - **Versioned**, with a small manifest (version, count, SHA-256) so that applications can refresh their copy safely
   and work offline.
 
@@ -37,6 +39,7 @@ Each layout is one record: venues with several layouts (GP, national, karting) h
 | Dataset | [`data/circuits.json`](https://raw.githubusercontent.com/lapviz/LapViz.Circuits/main/data/circuits.json) | All circuits, about 90 KB |
 | Manifest | [`data/manifest.json`](https://raw.githubusercontent.com/lapviz/LapViz.Circuits/main/data/manifest.json) | Version, count, size and SHA-256 of the dataset |
 | JSON Schema | [`schema/circuits.schema.json`](schema/circuits.schema.json) | Format of the dataset ([manifest schema](schema/manifest.schema.json)) |
+| Track outlines | [`data/outlines.json`](https://raw.githubusercontent.com/lapviz/LapViz.Circuits/main/data/outlines.json) | Shape of the track of 185 circuits, about 356 KB. **ODbL 1.0**, © OpenStreetMap contributors ([format](docs/OUTLINES.md), [schema](schema/outlines.schema.json)) |
 
 Every published version is a git tag and a [release](https://github.com/lapviz/LapViz.Circuits/releases), with a
 permanent URL: `https://raw.githubusercontent.com/lapviz/LapViz.Circuits/<version>/data/circuits.json`.
@@ -58,6 +61,18 @@ permanent URL: `https://raw.githubusercontent.com/lapviz/LapViz.Circuits/<versio
 - Coordinates are `[latitude, longitude]`, WGS 84.
 
 Every field, the timing-line conventions and the direction rule: **[docs/DATA.md](docs/DATA.md)**.
+
+### Track outlines
+
+`data/outlines.json` holds the shape of the track, for the circuits where OpenStreetMap gives one without doubt:
+
+```json
+{"code":"genk","length":1304,"oriented":true,"ways":[67660672],"points":[[50.988416,5.564389],[50.987966,5.565233],…]}
+```
+
+A closed line that starts on the start/finish line and follows the direction of travel, with the OpenStreetMap ways it
+comes from. A circuit without outline is normal. Format, rules, limits and how to correct a shape:
+**[docs/OUTLINES.md](docs/OUTLINES.md)**. This file is under the ODbL, not CC BY 4.0: see [Licence](#licence).
 
 ## Using it
 
@@ -119,6 +134,9 @@ inconsistent keeps its previous lines. A circuit deleted on lapviz.com is remove
 The sync and the checks are plain Python 3 with the standard library; run them yourself with
 `python3 tools/sync.py --dry-run`.
 
+The track outlines are built apart, from OpenStreetMap, by `tools/outlines.py`, with their own checks: a circuit gets
+no outline rather than a doubtful one. See [docs/OUTLINES.md](docs/OUTLINES.md).
+
 ## Contributing
 
 Circuits are proposed and corrected on lapviz.com, which keeps one reviewed source for everybody: draw a new circuit
@@ -127,12 +145,16 @@ issues and changes to the tools and documentation.
 
 ## Licence
 
-- **Data** (`data/`): [Creative Commons Attribution 4.0 International](LICENSE) (CC BY 4.0). Use it for anything,
+- **Circuit data** (`data/circuits.json`, `data/manifest.json`): [Creative Commons Attribution 4.0 International](LICENSE) (CC BY 4.0). Use it for anything,
   commercial and proprietary applications included, modify and redistribute it, with this attribution:
 
   > Circuit data by [LapViz.com](https://lapviz.com) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 
   Examples for mobile, web, desktop applications and redistributed datasets: **[ATTRIBUTION.md](ATTRIBUTION.md)**.
+- **Track outlines** (`data/outlines.json`): [Open Database License 1.0](LICENSE-OUTLINES.md) (ODbL), because they are
+  derived from OpenStreetMap. Show "© OpenStreetMap contributors" wherever you show an outline; a database you publish
+  from them must be under the ODbL too. The circuit data contains nothing from OpenStreetMap and is not affected. Details:
+  [docs/OUTLINES.md](docs/OUTLINES.md#licence).
 - **Software** (`tools/`, `.github/`): [MIT](tools/LICENSE).
 
 The data was previously distributed inside the LapViz.Telemetry package (versions 1.x) under the MIT licence; copies

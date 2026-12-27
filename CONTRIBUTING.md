@@ -30,8 +30,17 @@ never copy it from another application, database or map whose licence forbids it
 - Issues about the data, the format, the documentation or the sync.
 - Pull requests on the documentation, the JSON Schema and the scripts in `tools/` (Python 3.8+, standard library only:
   keep it that way). Run `python3 -m unittest discover -s tools -p "test_*.py"` and `python3 tools/validate.py --manifest`
-  before opening one.
+  before opening one, and `python3 tools/outlines.py --check` when it touches the outlines.
 - Links to projects that use the data: we are happy to list them.
+
+## Track outlines
+
+`data/outlines.json` is generated from OpenStreetMap by `tools/outlines.py` and is under the ODbL, the licence of
+OpenStreetMap, which allows it. It is the only file here that comes from a map: the circuits themselves (boxes, timing
+lines, corners) are never taken from OpenStreetMap, see the rule above.
+
+Do not edit the file. A shape that is wrong or missing is corrected in OpenStreetMap, and a wrong choice of loop in the
+rules of the tool: see [docs/OUTLINES.md](docs/OUTLINES.md#correcting-an-outline).
 
 ## Removing a circuit
 
@@ -43,4 +52,5 @@ circuits disappear at once: a maintainer checks the list in the log, then runs t
 ## Licences of contributions
 
 By contributing to this repository, you agree that your contributions to the data are licensed under CC BY 4.0 and your
-contributions to the software (`tools/`, `.github/`) under the MIT licence.
+contributions to the software (`tools/`, `.github/`) under the MIT licence. The track outlines are not contributed
+here: they are derived from OpenStreetMap and stay under the ODbL.

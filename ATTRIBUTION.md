@@ -1,6 +1,6 @@
 # Attribution
 
-The circuit data in `data/` is licensed under the
+The circuit data (`data/circuits.json` and its manifest) is licensed under the
 [Creative Commons Attribution 4.0 International licence (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/).
 You may use it for any purpose, commercial ones included, in open source or proprietary software, modify it and
 redistribute it, as long as you give appropriate credit.
@@ -60,6 +60,23 @@ the obligation on to your users.
 - No share-alike: your own application, code and data stay under the licence you choose.
 - No permission to ask and no fee.
 - No endorsement: do not suggest that LapViz endorses your product (section 2(a)(6) of the licence).
+
+## Track outlines
+
+`data/outlines.json` is not under CC BY 4.0. It is derived from OpenStreetMap and licensed under the
+[Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/) (ODbL). Wherever you show an outline, show:
+
+> © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors
+
+An application that shows circuits of this dataset on outlines gives both credits, for example:
+
+```
+Circuit data by LapViz.com — CC BY 4.0 · Track outlines © OpenStreetMap contributors
+```
+
+Unlike CC BY 4.0, the ODbL has a share-alike rule for databases: a database you publish from the outlines must be
+under the ODbL too. It does not extend to your application or to the circuit data. See
+[docs/OUTLINES.md](docs/OUTLINES.md#licence) and [LICENSE-OUTLINES.md](LICENSE-OUTLINES.md).
 
 ## Software
 
