@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
 #
-# Checks every change of the dataset, the schemas and the tools: tools/validate.py (the publication rules), then the
-# JSON Schemas against the data, so that the published schema always describes the published data.
+# Checks every change of the dataset, the schemas and the tools: tools/validate.py (the publication rules),
+# tools/outlines.py --check (the track outlines), then the JSON Schemas against the data, so that the published
+# schemas always describe the published data.
 name: Validate
 
 on:
@@ -27,7 +28,11 @@ jobs:
       - name: Publication rules
         run: python3 tools/validate.py --manifest
 
+      - name: Track outlines
+        run: python3 tools/outlines.py --check
+
       - name: JSON Schemas
         run: |
           pipx run check-jsonschema==0.29.4 --schemafile schema/circuits.schema.json data/circuits.json
           pipx run check-jsonschema==0.29.4 --schemafile schema/manifest.schema.json data/manifest.json
+          pipx run check-jsonschema==0.29.4 --schemafile schema/outlines.schema.json data/outlines.json

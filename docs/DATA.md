@@ -79,6 +79,11 @@ count crossings in both directions.
 - A circuit without `corners` has corners that nobody has placed yet. Anyone can propose them, see
   [CONTRIBUTING.md](../CONTRIBUTING.md).
 
+## Track outlines
+
+The shape of the track is not in this file. Where it is known, it is in `data/outlines.json`, by circuit `code`, built
+from OpenStreetMap and under another licence (ODbL): see [OUTLINES.md](OUTLINES.md).
+
 ## Relation to the LapViz API
 
 The dataset and the API use the same identifiers (`id`, `code`) and the same geometry. The shapes differ: the API
